@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>專案管理待辦事項 (雲端同步)</title>
+    <!-- 引入 Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+        }
+        /* 隱藏預設的箭頭 */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            background: transparent;
+            color: transparent;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+        .filter-active {
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            transform: scale(1.05);
+            border-color: #4f46e5;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <!-- 主容器 -->
+    <div class="bg-white p-6 md:p-8 rounded-2xl shadow-xl w-full max-w-2xl">
+        <h1 class="text-3xl md:text-4xl font-bold text-center mb-6 text-indigo-700">專案管理待辦事項 (雲端同步)</h1>
+
+        <!-- 總覽統計區塊 -->
+        <div id="overview" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <!-- 總任務數卡片 -->
+            <div data-status="全部" class="overview-card cursor-pointer bg-gray-100 p-4 rounded-xl shadow-sm text-center transition-all duration-200 hover:bg-gray-200 border-2 border-transparent">
+                <p class="text-lg font-medium text-gray-600">總任務數</p>
+                <p id="totalTasks" class="text-3xl font-bold text-gray-800 mt-1">0</p>
+            </div>
+            <!-- 未開始任務數卡片 -->
+            <div data-status="未開始" class="overview-card cursor-pointer bg-yellow-100 p-4 rounded-xl shadow-sm text-center transition-all duration-200 hover:bg-yellow-200 border-2 border-transparent">
+                <p class="text-lg font-medium text-yellow-700">未開始</p>
+                <p id="pendingTasks" class="text-3xl font-bold text-yellow-800 mt-1">0</p>
+            </div>
+            <!-- 進行中任務數卡片 -->
+            <div data-status="進行中" class="overview-card cursor-pointer bg-blue-100 p-4 rounded-xl shadow-sm text-center transition-all duration-200 hover:bg-blue-200 border-2 border-transparent">
+                <p class="text-lg font-medium text-blue-700">進行中</p>
+                <p id="inProgressTasks" class="text-3xl font-bold text-blue-800 mt-1">0</p>
+            </div>
+            <!-- 已完成任務數卡片 -->
+            <div data-status="已完成" class="overview-card cursor-pointer bg-green-100 p-4 rounded-xl shadow-sm text-center transition-all duration-200 hover:bg-green-200 border-2 border-transparent">
+                <p class="text-lg font-medium text-green-700">已完成</p>
+                <p id="completedTasks" class="text-3xl font-bold text-green-800 mt-1">0</p>
+            </div>
+        </div>
+
+        <!-- 新增待辦事項按鈕 -->
+        <div class="flex justify-center mb-6">
+            <button id="openModalBtn" class="bg-indigo-600 text-white font-semibold py-3 px-6 rounded-xl shadow-md hover:bg-indigo-700 transition-colors duration-200">
+                新增任務
+            </button>
+        </div>
+
+        <!-- 待辦事項清單容器 -->
+        <div id="taskList" class="space-y-4">
+            <!-- 任務卡片將在這裡動態生成 -->
+        </div>
+
+        <!-- 任務表單彈窗 (Modal) -->
+        <div id="taskModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center p-4 z-50 hidden">
+            <div class="bg-white rounded-2xl p-6 md:p-8 w-full max-w-md shadow-2xl">
+                <h2 id="modalTitle" class="text-2xl font-bold text-center mb-6 text-indigo-700">新增任務</h2>
+                <form id="taskForm" class="space-y-4">
+                    <!-- 任務ID (隱藏欄位) -->
+                    <input type="hidden" id="taskId">
+                    
+                    <div>
+                        <label for="taskProject" class="block text-gray-700 font-medium mb-1">專案</label>
+                        <input type="text" id="taskProject" class="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200" placeholder="例如: 網站改版">
+                    </div>
+                    
+                    <div>
+                        <label for="taskContent" class="block text-gray-700 font-medium mb-1">任務內容</label>
+                        <input type="text" id="taskContent" class="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200" placeholder="例如: 設計首頁版面" required>
+                    </div>
+
+                    <div>
+                        <label for="taskStatus" class="block text-gray-700 font-medium mb-1">狀態</label>
+                        <select id="taskStatus" class="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200">
+                            <option value="未開始">未開始</option>
+                            <option value="進行中">進行中</option>
+                            <option value="已完成">已完成</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="taskDescription" class="block text-gray-700 font-medium mb-1">說明</label>
+                        <textarea id="taskDescription" rows="3" class="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200" placeholder="詳細說明任務"></textarea>
+                    </div>
+
+                    <div>
+                        <label for="taskAssignee" class="block text-gray-700 font-medium mb-1">負責人</label>
+                        <input type="text" id="taskAssignee" class="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200" placeholder="例如: 王小明">
+                    </div>
+
+                    <div>
+                        <label for="taskDueDate" class="block text-gray-700 font-medium mb-1">截止日期</label>
+                        <input type="date" id="taskDueDate" class="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200">
+                    </div>
+
+                    <div>
+                        <label for="taskAdditionalInfo" class="block text-gray-700 font-medium mb-1">補充資料</label>
+                        <textarea id="taskAdditionalInfo" rows="3" class="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200" placeholder="例如: 相關連結或檔案"></textarea>
+                    </div>
+                    
+                    <div class="flex justify-end gap-3 pt-4">
+                        <button type="button" id="closeModalBtn" class="bg-gray-200 text-gray-700 font-semibold py-3 px-6 rounded-xl hover:bg-gray-300 transition-colors duration-200">
+                            取消
+                        </button>
+                        <button type="submit" class="bg-indigo-600 text-white font-semibold py-3 px-6 rounded-xl shadow-md hover:bg-indigo-700 transition-colors duration-200">
+                            儲存任務
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase 相關引入
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase 初始化與認證
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        
+        let userId = null;
+        
+        // DOM 元素引用
+        const openModalBtn = document.getElementById('openModalBtn');
+        const taskModal = document.getElementById('taskModal');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const taskForm = document.getElementById('taskForm');
+        const taskList = document.getElementById('taskList');
+        const modalTitle = document.getElementById('modalTitle');
+        const taskIdInput = document.getElementById('taskId');
+        const taskProjectInput = document.getElementById('taskProject');
+        const taskContentInput = document.getElementById('taskContent');
+        const taskStatusSelect = document.getElementById('taskStatus');
+        const taskDescriptionTextarea = document.getElementById('taskDescription');
+        const taskAssigneeInput = document.getElementById('taskAssignee');
+        const taskDueDateInput = document.getElementById('taskDueDate');
+        const taskAdditionalInfoTextarea = document.getElementById('taskAdditionalInfo');
+        
+        // 總覽元素和篩選按鈕
+        const totalTasksEl = document.getElementById('totalTasks');
+        const pendingTasksEl = document.getElementById('pendingTasks');
+        const inProgressTasksEl = document.getElementById('inProgressTasks');
+        const completedTasksEl = document.getElementById('completedTasks');
+        const overviewCards = document.querySelectorAll('.overview-card');
+
+        // 當前篩選狀態，預設為「全部」
+        let currentFilterStatus = '全部';
+
+        // Firestore 集合路徑
+        function getCollectionPath() {
+            return `artifacts/${appId}/users/${userId}/todos`;
+        }
+        
+        // 頁面載入時處理認證並監聽資料庫
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                userId = user.uid;
+                // 註冊資料庫即時監聽器
+                const q = query(collection(db, getCollectionPath()));
+                onSnapshot(q, (snapshot) => {
+                    const tasks = [];
+                    snapshot.forEach(doc => {
+                        tasks.push({ id: doc.id, ...doc.data() });
+                    });
+                    renderTasks(tasks);
+                });
+            } else {
+                // 如果沒有登入，則匿名登入
+                if (typeof __initial_auth_token !== 'undefined') {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            }
+        });
+
+        /**
+         * 渲染任務清單並更新總覽。
+         * @param {Array} tasks - 所有任務的陣列。
+         */
+        function renderTasks(allTasks) {
+            let filteredTasks = [];
+            if (currentFilterStatus === '全部') {
+                filteredTasks = allTasks;
+            } else {
+                filteredTasks = allTasks.filter(task => task.status === currentFilterStatus);
+            }
+
+            // 清空現有列表
+            taskList.innerHTML = '';
+            if (filteredTasks.length === 0) {
+                taskList.innerHTML = '<p class="text-center text-gray-500 italic mt-8">沒有任何符合條件的任務。</p>';
+            }
+            filteredTasks.forEach(task => renderTaskElement(task));
+
+            // 更新總覽統計數字
+            updateOverview(allTasks);
+
+            // 更新篩選按鈕的視覺狀態
+            overviewCards.forEach(card => {
+                if (card.dataset.status === currentFilterStatus) {
+                    card.classList.add('filter-active');
+                } else {
+                    card.classList.remove('filter-active');
+                }
+            });
+        }
+
+        /**
+         * 更新總覽統計數字。
+         * @param {Array} tasks - 所有任務的陣列。
+         */
+        function updateOverview(tasks) {
+            const total = tasks.length;
+            const pending = tasks.filter(t => t.status === '未開始').length;
+            const inProgress = tasks.filter(t => t.status === '進行中').length;
+            const completed = tasks.filter(t => t.status === '已完成').length;
+
+            totalTasksEl.textContent = total;
+            pendingTasksEl.textContent = pending;
+            inProgressTasksEl.textContent = inProgress;
+            completedTasksEl.textContent = completed;
+        }
+
+        /**
+         * 建立並渲染一個新的待辦事項元素。
+         * @param {object} task - 包含所有任務詳細資訊的物件。
+         */
+        function renderTaskElement(task) {
+            const li = document.createElement('li');
+            li.dataset.taskId = task.id;
+            li.className = `p-5 bg-white rounded-xl shadow-sm border border-gray-200 transition-all duration-200 hover:shadow-md ${task.status === '已完成' ? 'opacity-70 border-green-500' : ''}`;
+
+            // 根據狀態設定顏色
+            let statusColor = 'text-gray-500';
+            if (task.status === '已完成') statusColor = 'text-green-600';
+            else if (task.status === '進行中') statusColor = 'text-blue-600';
+
+            li.innerHTML = `
+                <div class="flex justify-between items-start mb-2">
+                    <h3 class="text-xl font-semibold text-gray-900">${task.content}</h3>
+                    <div class="flex gap-2">
+                        <button class="edit-btn p-2 rounded-lg bg-blue-500 text-white text-sm font-medium hover:bg-blue-600 transition-colors duration-200">編輯</button>
+                        <button class="delete-btn p-2 rounded-lg bg-red-500 text-white text-sm font-medium hover:bg-red-600 transition-colors duration-200">刪除</button>
+                    </div>
+                </div>
+                <div class="text-sm text-gray-500 space-y-2">
+                    <p><strong>專案:</strong> ${task.project || '無'}</p>
+                    <p><strong>狀態:</strong> <span class="font-medium ${statusColor}">${task.status}</span></p>
+                    <p><strong>說明:</strong> ${task.description || '無'}</p>
+                    <p><strong>負責人:</strong> ${task.assignee || '無'}</p>
+                    <p><strong>截止日期:</strong> ${task.dueDate || '無'}</p>
+                    <p><strong>補充資料:</strong> ${task.additionalInfo || '無'}</p>
+                </div>
+            `;
+
+            // 綁定事件監聽器
+            li.querySelector('.edit-btn').addEventListener('click', () => editTask(task.id));
+            li.querySelector('.delete-btn').addEventListener('click', () => deleteTask(task.id));
+
+            taskList.appendChild(li);
+        }
+
+        /**
+         * 處理表單提交事件。
+         * @param {Event} event - 表單提交事件物件。
+         */
+        async function handleFormSubmit(event) {
+            event.preventDefault();
+
+            const taskData = {
+                project: taskProjectInput.value,
+                content: taskContentInput.value,
+                status: taskStatusSelect.value,
+                description: taskDescriptionTextarea.value,
+                assignee: taskAssigneeInput.value,
+                dueDate: taskDueDateInput.value,
+                additionalInfo: taskAdditionalInfoTextarea.value
+            };
+
+            const taskId = taskIdInput.value;
+            if (taskId) {
+                // 更新現有任務
+                await setDoc(doc(db, getCollectionPath(), taskId), taskData, { merge: true });
+            } else {
+                // 新增任務
+                const newTaskRef = doc(collection(db, getCollectionPath()));
+                await setDoc(newTaskRef, taskData);
+            }
+
+            closeModal();
+        }
+
+        /**
+         * 根據ID刪除任務。
+         * @param {string} taskId - 任務的唯一ID。
+         */
+        async function deleteTask(taskId) {
+            const confirmDelete = window.prompt("確定要刪除此任務嗎？輸入'是'來確認。");
+            if (confirmDelete && confirmDelete.toLowerCase() === '是') {
+                await deleteDoc(doc(db, getCollectionPath(), taskId));
+            }
+        }
+
+        /**
+         * 根據ID編輯任務，將數據載入到表單。
+         * @param {string} taskId - 任務的唯一ID。
+         */
+        async function editTask(taskId) {
+            const docRef = doc(db, getCollectionPath(), taskId);
+            const docSnap = await getDoc(docRef);
+            
+            if (docSnap.exists()) {
+                const taskToEdit = docSnap.data();
+                modalTitle.textContent = '編輯任務';
+                taskIdInput.value = taskId;
+                taskProjectInput.value = taskToEdit.project;
+                taskContentInput.value = taskToEdit.content;
+                taskStatusSelect.value = taskToEdit.status;
+                taskDescriptionTextarea.value = taskToEdit.description;
+                taskAssigneeInput.value = taskToEdit.assignee;
+                taskDueDateInput.value = taskToEdit.dueDate;
+                taskAdditionalInfoTextarea.value = taskToEdit.additionalInfo;
+                openModal();
+            }
+        }
+
+        /**
+         * 開啟任務表單彈窗。
+         */
+        function openModal() {
+            taskModal.classList.remove('hidden');
+        }
+
+        /**
+         * 關閉任務表單彈窗並重置表單。
+         */
+        function closeModal() {
+            taskModal.classList.add('hidden');
+            taskForm.reset();
+            modalTitle.textContent = '新增任務';
+            taskIdInput.value = ''; // 確保ID被清除
+        }
+
+        // 事件監聽器
+        openModalBtn.addEventListener('click', () => {
+            taskForm.reset();
+            modalTitle.textContent = '新增任務';
+            taskIdInput.value = '';
+            openModal();
+        });
+        closeModalBtn.addEventListener('click', closeModal);
+        taskForm.addEventListener('submit', handleFormSubmit);
+
+        // 為總覽卡片添加事件監聽器，實現篩選功能
+        overviewCards.forEach(card => {
+            card.addEventListener('click', () => {
+                currentFilterStatus = card.dataset.status;
+                // 因為資料庫監聽器會自動重新渲染，這裡只需要改變狀態即可
+            });
+        });
+    </script>
+</body>
+</html>
